@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitor Climático y UV — Cherquenco</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #04131c;
+            overflow-x: hidden;
+        }
+        .hydro-photo-bg {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            background-image:
+                radial-gradient(circle at 78% 16%, rgba(14, 165, 233, 0.22) 0%, transparent 45%),
+                radial-gradient(circle at 18% 82%, rgba(20, 184, 166, 0.16) 0%, transparent 48%),
+                linear-gradient(160deg, rgba(4, 18, 28, 0.84) 0%, rgba(6, 26, 38, 0.76) 50%, rgba(3, 15, 24, 0.90) 100%),
+                url('trueno.jpg');
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            pointer-events: none;
+        }
+        .water-flow-layer {
+            position: fixed;
+            inset: 0;
+            z-index: 1;
+            pointer-events: none;
+            overflow: hidden;
+            opacity: 0.58;
+        }
+        .wave-track {
+            position: absolute;
+            left: 0;
+            width: 200%;
+            height: 100%;
+            background-repeat: repeat-x;
+            will-change: transform;
+        }
+        .wave-1 {
+            top: 8%;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='220' viewBox='0 0 600 220'%3E%3Cpath d='M0 110 Q 150 40 300 110 T 600 110' fill='none' stroke='%230ea5e9' stroke-width='2.8' stroke-opacity='0.38'/%3E%3Cpath d='M0 140 Q 150 80 300 140 T 600 140' fill='none' stroke='%232dd4bf' stroke-width='1.8' stroke-opacity='0.28'/%3E%3C/svg%3E");
+            animation: flowRight 18s linear infinite;
+        }
+        .wave-2 {
+            top: 38%;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='700' height='240' viewBox='0 0 700 240'%3E%3Cpath d='M0 120 Q 175 180 350 120 T 700 120' fill='none' stroke='%2338bdf8' stroke-width='3.2' stroke-opacity='0.30'/%3E%3Cpath d='M0 90 Q 175 140 350 90 T 700 90' fill='none' stroke='%2306b6d4' stroke-width='2' stroke-opacity='0.24'/%3E%3C/svg%3E");
+            animation: flowLeft 24s linear infinite;
+        }
+        .wave-3 {
+            bottom: 0;
+            height: 45%;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='500' height='200' viewBox='0 0 500 200'%3E%3Cpath d='M0 90 Q 125 30 250 90 T 500 90 L 500 200 L 0 200 Z' fill='%230284c7' fill-opacity='0.16'/%3E%3Cpath d='M0 125 Q 125 75 250 125 T 500 125 L 500 200 L 0 200 Z' fill='%230d9488' fill-opacity='0.14'/%3E%3C/svg%3E");
+            animation: flowRight 14s linear infinite;
+        }
+        @keyframes flowRight {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-50%); }
+        }
+        @keyframes flowLeft {
+            0% { transform: translateX(-50%); }
+            100% { transform: translateX(0); }
+        }
+        body > header,
+        body > div#rain-quick-strip,
+        body > main {
+            position: relative;
+            z-index: 2;
+        }
+        .card-surface {
+            background-color: rgba(8, 28, 41, 0.84);
+            backdrop-filter: blur(6px);
+        }
+        .trueno-banner {
+            background: linear-gradient(90deg, rgba(14, 165, 233, 0.22) 0%, rgba(20, 184, 166, 0.28) 50%, rgba(14, 165, 233, 0.22) 100%);
+            box-shadow: 0 0 20px rgba(56, 189, 248, 0.28), inset 0 0 10px rgba(186, 230, 253, 0.14);
+        }
+        .custom-scroll::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(6, 19, 28, 0.55);
+            border-radius: 9999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.35);
+            border-radius: 9999px;
+        }
+        .uv-glow-green { box-shadow: 0 0 26px rgba(34, 197, 94, 0.92); }
+        .uv-glow-yellow { box-shadow: 0 0 26px rgba(234, 179, 8, 0.92); }
+        .uv-glow-orange { box-shadow: 0 0 28px rgba(249, 115, 22, 0.95); }
+        .uv-glow-red { box-shadow: 0 0 30px rgba(239, 68, 68, 1); }
+        .uv-glow-purple { box-shadow: 0 0 32px rgba(168, 85, 247, 1); }
+        .rain-alert-glow { box-shadow: 0 0 12px rgba(59, 130, 246, 0.35); }
+        .rain-critical-glow { box-shadow: 0 0 14px rgba(239, 68, 68, 0.45); }
+
+        @media (min-width: 1024px) {
+            main.monitor-grid {
+                display: grid;
+                grid-template-columns: minmax(168px, 14fr) minmax(0, 66fr) minmax(215px, 20fr);
+                grid-template-rows: minmax(0, 1fr);
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-100 font-sans antialiased lg:h-screen lg:overflow-hidden flex flex-col selection:bg-sky-500/30">
+
+    <div class="hydro-photo-bg"></div>
+    <div class="water-flow-layer">
+        <div class="wave-track wave-1"></div>
+        <div class="wave-track wave-2"></div>
+        <div class="wave-track wave-3"></div>
+    </div>
+
+    <!-- 1. COMPACT TOP HEADER BAR -->
+    <header class="card-surface border-b border-cyan-900/75 shrink-0 px-2.5 sm:px-3.5 py-1.5 relative z-40">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0 shrink-0">
+                <div class="p-1.5 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-800 shadow-lg shadow-cyan-950/60 shrink-0">
+                    <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <h1 id="header-title" class="text-sm sm:text-base xl:text-lg font-extrabold tracking-tight text-white truncate">
+                            Monitor Climático y UV — Cherquenco
+                        </h1>
+                        <span class="inline-flex items-center gap-1.5 text-[10px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+                            <span id="status-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                            <span id="status-text">Conectado en vivo • Open-Meteo API</span>
+                        </span>
+                    </div>
+                    <p id="header-subtitle" class="text-[10px] text-cyan-200/75 truncate">
+                        Central Hidroeléctrica Trueno • Vilcún, La Araucanía (-38.6867, -71.9886)
+                    </p>
+                </div>
+            </div>
+
+            <!-- Centro: Selector interactivo de central / GPS / buscador -->
+            <div class="relative flex-1 min-w-[200px] mx-0 md:mx-2">
+                <button id="site-picker-btn" type="button" onclick="toggleLocationMenu()" class="w-full trueno-banner border border-cyan-400/55 hover:border-cyan-300 rounded-xl px-4 py-1.5 flex items-center justify-center gap-2.5 cursor-pointer transition-all">
+                    <svg class="w-4 h-4 sm:w-5 sm:h-5 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/>
+                    </svg>
+                    <span id="site-banner-label" class="text-xs sm:text-sm xl:text-lg font-black uppercase tracking-[0.22em] text-white drop-shadow whitespace-nowrap truncate">
+                        Hidroeléctrica Trueno
+                    </span>
+                    <span class="text-[10px] font-bold text-cyan-200 shrink-0">▾</span>
+                </button>
+
+                <div id="location-menu" class="hidden fixed md:absolute left-3 right-3 md:left-0 md:right-0 top-16 md:top-full mt-1.5 bg-[#071925]/98 border border-cyan-500/50 rounded-2xl p-3 shadow-2xl z-50 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">Seleccionar hidroeléctrica o ubicación</span>
+                        <button type="button" onclick="toggleLocationMenu(false)" class="text-xs text-slate-400 hover:text-white cursor-pointer">Cerrar</button>
+                    </div>
+
+                    <div id="preset-locations" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5 max-h-44 overflow-y-auto custom-scroll pr-0.5"></div>
+
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" onclick="useCurrentGPSLocation()" class="bg-emerald-600/80 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">
+                            📍 Ubicación actual (GPS)
+                        </button>
+                    </div>
+
+                    <div class="flex gap-1.5">
+                        <input id="location-search-input" type="text" placeholder="Buscar comuna o sector (ej. Vilcún, Temuco)..." class="flex-1 bg-slate-900/90 border border-cyan-800/80 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400">
+                        <button type="button" onclick="searchLocations()" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">
+                            Buscar
+                        </button>
+                    </div>
+                    <div id="location-search-results" class="max-h-36 overflow-y-auto custom-scroll space-y-1 text-xs"></div>
+                </div>
+            </div>
+
+            <!-- Derecha: Reloj y botones -->
+            <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0">
+                <div class="flex flex-col items-start sm:items-end leading-tight mr-0.5">
+                    <div id="live-clock" class="text-base sm:text-lg font-black tabular-nums text-sky-400">--:--:--</div>
+                    <div id="live-date" class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Cargando...</div>
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                    <button id="fullscreen-btn" type="button" onclick="toggleFullscreen()" title="Pantalla Completa (Smart TV)" class="inline-flex items-center gap-1.5 bg-slate-800/90 hover:bg-slate-700 border border-cyan-800/60 text-slate-200 font-semibold text-xs px-2.5 py-1.5 rounded-xl transition-all cursor-pointer">
+                        <svg id="fs-icon-expand" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/>
+                        </svg>
+                        <svg id="fs-icon-compress" class="w-3.5 h-3.5 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 9L4 4m0 0h4m-4 0v4m11-4l5 5m0-5h-4m4 0v4M9 15l-5 5m0 0h4m-4 0v-4m11 4l5-5m0 5h-4m4 0v-4"/>
+                        </svg>
+                        <span id="fs-text" class="hidden xl:inline">Pantalla completa</span>
+                    </button>
+
+                    <button id="refresh-btn" type="button" onclick="fetchWeatherData(true)" class="inline-flex items-center gap-1.5 bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs px-2.5 py-1.5 rounded-xl shadow-md shadow-sky-950/60 transition-all cursor-pointer">
+                        <svg id="refresh-icon" class="w-3.5 h-3.5 transition-transform" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                        <span>Actualizar</span>
+                    </button>
+                </div>
+
+                <div class="hidden xl:flex flex-col items-end text-[10px] text-slate-400 leading-tight border-l border-cyan-800/70 pl-2">
+                    <span>Última: <strong id="last-updated" class="text-slate-200">--:--</strong></span>
+                    <span>Próx: <strong id="countdown-timer" class="text-sky-400 tabular-nums">10:00</strong></span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 2. COMPACT RAIN STATUS STRIP -->
+    <div id="rain-quick-strip" class="shrink-0 bg-[#071925]/88 backdrop-blur-sm border-b border-cyan-900/75 px-2.5 sm:px-3.5 py-1 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 min-w-0">
+            <span id="quick-rain-icon" class="text-sm shrink-0">🌤️</span>
+            <span id="quick-rain-status" class="font-semibold text-slate-200 truncate">Sin lluvia en este momento • 0.0 mm/h</span>
+            <span id="rain-alert-inline" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-300 border border-orange-400/50"></span>
+        </div>
+        <div class="flex items-center gap-3 text-[11px] text-slate-300 shrink-0">
+            <span>Hoy: <strong id="quick-rain-today" class="text-sky-300 tabular-nums">-- mm</strong> (<span id="quick-prob-today">--%</span>)</span>
+            <span class="text-cyan-800">|</span>
+            <span>Mañana: <strong id="quick-rain-tomorrow" class="text-sky-300 tabular-nums">-- mm</strong> (<span id="quick-prob-tomorrow">--%</span>)</span>
+        </div>
+    </div>
+
+    <!-- 3. MAIN 3-COLUMN WORKSPACE -->
+    <main class="monitor-grid flex-1 min-h-0 pl-1.5 pr-2 py-1.5 gap-2 lg:overflow-hidden">
+
+        <!-- LEFT COLUMN -->
+        <aside id="left-col" class="flex flex-col gap-1.5 lg:h-full min-h-0">
+            <div class="card-surface border border-cyan-900/75 rounded-xl p-2.5 shadow-md flex-1 flex flex-col justify-between min-h-0">
+                <div class="flex items-center justify-between gap-1">
+                    <span class="text-[11px] font-semibold text-cyan-100/75 truncate">Temperatura Actual</span>
+                    <span class="p-1 rounded-lg bg-amber-500/15 text-amber-400 shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M14 14.76V3.5a2.5 2.5 0 00-5 0v11.26a4.5 4.5 0 105 0z"/>
+                        </svg>
+                    </span>
+                </div>
+                <div class="flex items-baseline gap-1 my-0.5">
+                    <span id="metric-temp" class="text-3xl xl:text-4xl font-black tabular-nums text-white leading-none">--</span>
+                    <span class="text-sm font-bold text-slate-400">°C</span>
+                </div>
+                <div class="pt-1 border-t border-cyan-900/60 flex items-center justify-between gap-1 text-[10px]">
+                    <span id="metric-condition" class="text-slate-300 font-medium truncate">--</span>
+                    <span id="metric-temp-minmax" class="font-bold text-amber-300 tabular-nums shrink-0">--°/--°</span>
+                </div>
+            </div>
+
+            <div class="card-surface border border-cyan-900/75 rounded-xl p-2.5 shadow-md flex-1 flex flex-col justify-between min-h-0">
+                <div class="flex items-center justify-between gap-1">
+                    <span class="text-[11px] font-semibold text-cyan-100/75 truncate">Humedad Relativa</span>
+                    <span class="p-1 rounded-lg bg-cyan-500/15 text-cyan-400 shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 2.69l5.66 5.66a8 8 0 11-11.31 0z"/>
+                        </svg>
+                    </span>
+                </div>
+                <div class="flex items-baseline gap-1 my-0.5">
+                    <span id="metric-humidity" class="text-3xl xl:text-4xl font-black tabular-nums text-white leading-none">--</span>
+                    <span class="text-sm font-bold text-slate-400">%</span>
+                </div>
+                <div class="space-y-1">
+                    <div class="w-full bg-slate-900/90 rounded-full h-1.5 overflow-hidden">
+                        <div id="humidity-bar" class="bg-gradient-to-r from-teal-400 to-sky-400 h-1.5 rounded-full transition-all duration-700" style="width: 0%"></div>
+                    </div>
+                    <div id="humidity-status" class="text-[10px] text-slate-400 font-medium truncate">Nivel confortable</div>
+                </div>
+            </div>
+
+            <div id="card-rain-metric" class="card-surface border border-cyan-900/75 rounded-xl p-2.5 shadow-md flex-1 flex flex-col justify-between min-h-0 transition-colors">
+                <div class="flex items-center justify-between gap-1">
+                    <span class="text-[11px] font-semibold text-cyan-100/75 truncate">Lluvia Actual</span>
+                    <span class="p-1 rounded-lg bg-blue-500/15 text-blue-400 shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/>
+                        </svg>
+                    </span>
+                </div>
+                <div class="flex items-baseline gap-1 my-0.5">
+                    <span id="metric-rain-now" class="text-3xl xl:text-4xl font-black tabular-nums text-white leading-none">0.0</span>
+                    <span class="text-xs font-bold text-slate-400">mm/h</span>
+                </div>
+                <div class="pt-1 border-t border-cyan-900/60 space-y-0.5 text-[10px]">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-slate-400">Hoy:</span>
+                        <span id="metric-rain-today" class="font-bold text-sky-300 tabular-nums truncate">--</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-slate-400">Mañana:</span>
+                        <span id="metric-rain-tomorrow" class="font-bold text-blue-300 tabular-nums truncate">--</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-surface border border-cyan-900/75 rounded-xl p-2.5 shadow-md flex-1 flex flex-col justify-between min-h-0">
+                <div class="flex items-center justify-between gap-1">
+                    <span class="text-[11px] font-semibold text-cyan-100/75 truncate">Viento (10m)</span>
+                    <span class="p-1 rounded-lg bg-teal-500/15 text-teal-400 shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9.59 4.59A2 2 0 1111 8H2m10.59 11.41A2 2 0 1014 16H2m15.73-8.27A2.5 2.5 0 1119.5 12H2"/>
+                        </svg>
+                    </span>
+                </div>
+                <div class="flex items-baseline gap-1 my-0.5">
+                    <span id="metric-wind" class="text-3xl xl:text-4xl font-black tabular-nums text-white leading-none">--</span>
+                    <span class="text-xs font-bold text-slate-400">km/h</span>
+                </div>
+                <div class="pt-1 border-t border-cyan-900/60 flex items-center justify-between gap-1 text-[10px]">
+                    <span id="wind-status" class="font-bold text-teal-300 truncate">--</span>
+                    <span id="metric-uv-max-small" class="text-slate-400 font-medium shrink-0">UV:--</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- CENTER COLUMN -->
+        <section id="center-col" class="flex flex-col gap-2 lg:h-full min-h-0">
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-2.5 flex-[1.55] min-h-0">
+                <div id="uv-main-card" class="xl:col-span-7 bg-[#0c2231]/86 backdrop-blur-md border-2 border-cyan-800/80 rounded-2xl p-4 sm:p-5 shadow-2xl flex flex-col justify-between min-h-0 transition-all">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <div class="text-xs font-extrabold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                                <span>Seguridad Operativa en Terreno</span>
+                            </div>
+                            <h2 class="text-2xl sm:text-[26px] font-black text-white leading-tight mt-0.5">Semáforo de Radiación UV</h2>
+                        </div>
+                        <div id="uv-badge" class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-black uppercase tracking-wider bg-orange-500/20 text-orange-300 border border-orange-400/60 shrink-0">
+                            Nivel Alto
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-center bg-[#071620]/86 border border-cyan-900/80 rounded-2xl p-3.5 sm:p-4 my-1.5 flex-1 min-h-0">
+                        <div class="sm:col-span-5 flex sm:flex-col items-stretch justify-center gap-2 bg-[#0d2434]/90 border border-cyan-800/70 p-2.5 rounded-3xl h-full">
+                            <div id="light-purple" class="flex-1 min-h-[34px] rounded-2xl bg-indigo-950/80 border border-indigo-700/60 flex items-center justify-center text-xs sm:text-sm font-black text-indigo-200/80 transition-all">11+ Extremo</div>
+                            <div id="light-red" class="flex-1 min-h-[34px] rounded-2xl bg-red-950/80 border border-red-700/60 flex items-center justify-center text-xs sm:text-sm font-black text-red-200/80 transition-all">8-10 M. Alto</div>
+                            <div id="light-orange" class="flex-1 min-h-[34px] rounded-2xl bg-orange-950/80 border border-orange-700/60 flex items-center justify-center text-xs sm:text-sm font-black text-orange-200/80 transition-all">6-7 Alto</div>
+                            <div id="light-yellow" class="flex-1 min-h-[34px] rounded-2xl bg-amber-950/80 border border-amber-700/60 flex items-center justify-center text-xs sm:text-sm font-black text-amber-200/80 transition-all">3-5 Mod.</div>
+                            <div id="light-green" class="flex-1 min-h-[34px] rounded-2xl bg-emerald-950/80 border border-emerald-700/60 flex items-center justify-center text-xs sm:text-sm font-black text-emerald-200/80 transition-all">0-2 Bajo</div>
+                        </div>
+
+                        <div class="sm:col-span-7 min-w-0 flex flex-col justify-center">
+                            <div class="text-xs sm:text-sm text-cyan-200/80 font-bold tracking-wide uppercase">Índice UV Actual</div>
+                            <div class="flex items-baseline gap-2.5 mt-1">
+                                <span id="current-uv-big" class="text-7xl xl:text-[88px] font-black tracking-tight tabular-nums text-white leading-none">--</span>
+                                <span class="text-xl sm:text-2xl font-bold text-slate-400">/ 11+</span>
+                            </div>
+                            <p id="uv-description" class="mt-3 text-base sm:text-lg text-white font-semibold leading-snug">
+                                Obteniendo lectura de radiación solar...
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-5 gap-1.5 text-center text-xs font-extrabold">
+                        <div class="rounded-lg py-1.5 bg-emerald-950/75 text-emerald-300 border border-emerald-600/50 leading-tight">0-2<br><span class="text-[10px] font-semibold text-emerald-200/85">Bajo</span></div>
+                        <div class="rounded-lg py-1.5 bg-amber-950/75 text-amber-300 border border-amber-500/50 leading-tight">3-5<br><span class="text-[10px] font-semibold text-amber-200/85">Mod.</span></div>
+                        <div class="rounded-lg py-1.5 bg-orange-950/75 text-orange-300 border border-orange-500/50 leading-tight">6-7<br><span class="text-[10px] font-semibold text-orange-200/85">Alto</span></div>
+                        <div class="rounded-lg py-1.5 bg-red-950/75 text-red-300 border border-red-500/50 leading-tight">8-10<br><span class="text-[10px] font-semibold text-red-200/85">M. Alto</span></div>
+                        <div class="rounded-lg py-1.5 bg-purple-950/75 text-purple-300 border border-purple-500/50 leading-tight">11+<br><span class="text-[10px] font-semibold text-purple-200/85">Extremo</span></div>
+                    </div>
+                </div>
+
+                <div id="sunscreen-card" class="xl:col-span-5 bg-[#0c2231]/86 backdrop-blur-md border-2 border-orange-500/70 rounded-2xl p-3.5 sm:p-4 shadow-2xl flex flex-col justify-between min-h-0 transition-all">
+                    <div class="shrink-0">
+                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-cyan-200/75">🧴 Protocolo de Protección Solar • Norma UV Chile</div>
+                        <h3 class="text-lg sm:text-xl font-black text-white leading-tight mt-0.5">¿Tengo que usar bloqueador ahora?</h3>
+                    </div>
+
+                    <div class="my-1 text-center py-1 px-2 shrink-0">
+                        <div id="sunscreen-answer" class="text-2xl sm:text-3xl font-black tracking-tight text-amber-400 leading-none">--</div>
+                        <div id="sunscreen-subtitle" class="mt-1 text-xs sm:text-sm font-bold text-slate-100 leading-snug">Evaluando...</div>
+                    </div>
+
+                    <div class="bg-[#071620]/86 border border-cyan-900/80 rounded-xl p-2.5 sm:p-3 flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-y-auto custom-scroll">
+                        <ul id="sunscreen-base-tips" class="space-y-1 text-xs sm:text-sm font-bold text-white leading-snug list-disc pl-4 marker:text-sky-400 shrink-0">
+                            <li>Cargando recomendaciones...</li>
+                        </ul>
+
+                        <div class="pt-2 border-t border-cyan-900/70 flex-1 flex flex-col justify-between min-h-0">
+                            <div class="text-[11px] font-black uppercase tracking-wider text-amber-300 mb-1.5 shrink-0">
+                                Barrera física (Ley 20.096 / MINSAL)
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-2 flex-1 min-h-0">
+                                <div class="bg-[#0d2434]/90 border border-cyan-800/70 rounded-xl p-2 flex items-center gap-2.5 min-h-0">
+                                    <svg class="w-11 h-11 shrink-0 text-sky-300" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M22 12h20l12 11-7 13-6-5v29H23V32l-6 5-7-13 12-11z" fill="rgba(56,189,248,0.16)"/>
+                                        <path d="M25 12a7 7 0 0014 0"/>
+                                        <text x="32" y="51" text-anchor="middle" fill="#bae6fd" stroke="none" font-size="9" font-weight="800">UPF</text>
+                                    </svg>
+                                    <div class="min-w-0 leading-tight">
+                                        <div id="epp-shirt-title" class="text-xs sm:text-sm font-extrabold text-white">Manga larga</div>
+                                        <div id="epp-shirt-sub" class="text-[10px] text-sky-200/85 font-semibold">Polera / camisa UV</div>
+                                    </div>
+                                </div>
+
+                                <div class="bg-[#0d2434]/90 border border-cyan-800/70 rounded-xl p-2 flex items-center gap-2.5 min-h-0">
+                                    <svg class="w-11 h-11 shrink-0 text-amber-300" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M18 33c0-11 6-18 14-18s14 7 14 18" fill="rgba(251,191,36,0.18)"/>
+                                        <path d="M6 36c9-3 43-3 52 0-9 5-43 5-52 0z" fill="rgba(251,191,36,0.28)"/>
+                                        <path d="M44 37c4 7 5 14 3 19-6-2-10-8-11-18" fill="rgba(251,191,36,0.14)"/>
+                                    </svg>
+                                    <div class="min-w-0 leading-tight">
+                                        <div id="epp-hat-title" class="text-xs sm:text-sm font-extrabold text-white">Cubrenuca</div>
+                                        <div id="epp-hat-sub" class="text-[10px] text-amber-200/85 font-semibold">Gorro ala ancha</div>
+                                    </div>
+                                </div>
+
+                                <div class="bg-[#0d2434]/90 border border-cyan-800/70 rounded-xl p-2 flex items-center gap-2.5 min-h-0">
+                                    <svg class="w-11 h-11 shrink-0 text-purple-300" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M10 24h44"/>
+                                        <rect x="9" y="25" width="19" height="15" rx="5" fill="rgba(192,132,252,0.22)"/>
+                                        <rect x="36" y="25" width="19" height="15" rx="5" fill="rgba(192,132,252,0.22)"/>
+                                        <path d="M28 30h8"/>
+                                        <path d="M14 37l5-8M41 37l5-8" stroke-width="2"/>
+                                    </svg>
+                                    <div class="min-w-0 leading-tight">
+                                        <div id="epp-glasses-title" class="text-xs sm:text-sm font-extrabold text-white">Lentes UV400</div>
+                                        <div id="epp-glasses-sub" class="text-[10px] text-purple-200/85 font-semibold">Filtro solar ocular</div>
+                                    </div>
+                                </div>
+
+                                <div class="bg-[#0d2434]/90 border border-cyan-800/70 rounded-xl p-2 flex items-center gap-2.5 min-h-0">
+                                    <svg class="w-11 h-11 shrink-0 text-emerald-300" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M8 27L32 12l24 15H8z" fill="rgba(52,211,153,0.22)"/>
+                                        <path d="M18 27v25M46 27v25"/>
+                                        <path d="M10 52h44" stroke-width="3"/>
+                                        <circle cx="51" cy="14" r="4" fill="#fbbf24" stroke="#fbbf24"/>
+                                    </svg>
+                                    <div class="min-w-0 leading-tight">
+                                        <div id="epp-shade-title" class="text-xs sm:text-sm font-extrabold text-white">Techumbre</div>
+                                        <div id="epp-shade-sub" class="text-[10px] text-emerald-200/85 font-semibold">Sombra / sombrilla</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bottom: Compact 24h Chart -->
+            <div id="chart-card" class="card-surface border border-cyan-900/75 rounded-xl p-2.5 shadow-md h-[165px] sm:h-[180px] shrink-0 flex flex-col">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-1 shrink-0">
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-xs font-extrabold text-white leading-tight">Evolución 24h: Temp, UV y Lluvia</h2>
+                        <span class="text-[10px] text-slate-400 hidden sm:inline">Vista compacta</span>
+                    </div>
+                    <div class="flex items-center gap-2.5 text-[10px] font-semibold">
+                        <span class="inline-flex items-center gap-1 text-amber-300"><span class="w-2 h-2 rounded-full bg-amber-400"></span> Temp</span>
+                        <span class="inline-flex items-center gap-1 text-purple-300"><span class="w-2 h-2 rounded-full bg-purple-400"></span> UV</span>
+                        <span class="inline-flex items-center gap-1 text-sky-300"><span class="w-2 h-2 rounded-sm bg-sky-500/80"></span> Lluvia</span>
+                        <button type="button" onclick="cycleFireSimulation()" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-800/70 text-cyan-200 cursor-pointer">
+                            Simular foco
+                        </button>
+                    </div>
+                </div>
+                <div class="relative flex-1 w-full min-h-0">
+                    <canvas id="weatherChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Panel de alerta de incendios (visible solo con foco <= 100 km) -->
+            <div id="fire-alert-panel" class="hidden card-surface border-2 rounded-xl p-2.5 shadow-md h-[165px] sm:h-[180px] shrink-0 flex flex-col justify-between transition-all">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span id="fire-alert-badge" class="text-xs font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full"></span>
+                        <span id="fire-alert-count" class="text-[11px] font-bold text-slate-200 tabular-nums"></span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/35 border border-white/25 text-amber-200">
+                            No datos oficiales
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="cycleFireSimulation()" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-900/80 hover:bg-slate-800 border border-white/20 text-white cursor-pointer">
+                            Siguiente color
+                        </button>
+                        <button type="button" onclick="clearFireSimulation()" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-900/80 hover:bg-slate-800 border border-white/20 text-white cursor-pointer">
+                            Volver a gráfico
+                        </button>
+                    </div>
+                </div>
+                <div id="fire-alert-title" class="text-base sm:text-lg font-black text-white leading-tight"></div>
+                <div id="fire-alert-detail" class="text-xs text-slate-200 flex flex-wrap items-center justify-between gap-2"></div>
+            </div>
+        </section>
+
+        <!-- RIGHT COLUMN -->
+        <aside id="right-col" class="card-surface border border-cyan-900/75 rounded-xl p-2.5 shadow-md lg:h-full flex flex-col min-h-0">
+            <div class="flex items-center justify-between gap-1.5 mb-1.5 shrink-0">
+                <div class="min-w-0">
+                    <h2 class="text-xs font-extrabold text-white leading-tight truncate">Pronóstico Próximas Horas</h2>
+                    <span class="text-[10px] text-blue-300 font-semibold">Alerta ≥ 2.0 mm/h</span>
+                </div>
+            </div>
+            <div id="hourly-container" class="flex-1 min-h-0 flex flex-col gap-1.5 overflow-y-auto custom-scroll pr-0.5">
+                <div class="text-xs text-slate-400 py-3 text-center">Cargando pronóstico...</div>
+            </div>
+        </aside>
+    </main>
+
+    <script>
+        const PRESET_LOCATIONS = [
+            { id: 'trueno',         name: 'Cherquenco',            banner: 'Hidroeléctrica Trueno',          subtitle: 'Central Hidroeléctrica Trueno • Cherquenco, Chile',           lat: -38.6867, lon: -71.9886, tz: 'America/Santiago' },
+            { id: 'allipen',        name: 'Cunco',                 banner: 'Hidroeléctrica Allipén',         subtitle: 'Hidroeléctrica Allipén • Cunco, La Araucanía, Chile',         lat: -38.9333, lon: -72.0333, tz: 'America/Santiago' },
+            { id: 'rio-huasco',     name: 'Vallenar',              banner: 'Hidroeléctrica Río Huasco',      subtitle: 'Hidroeléctrica Río Huasco • Vallenar, Atacama, Chile',        lat: -28.5708, lon: -70.7581, tz: 'America/Santiago' },
+            { id: 'puclaro',        name: 'La Serena',             banner: 'Hidroeléctrica Puclaro',         subtitle: 'Hidroeléctrica Puclaro • La Serena, Coquimbo, Chile',         lat: -29.9027, lon: -71.2519, tz: 'America/Santiago' },
+            { id: 'mallarauco',     name: 'Melipilla',             banner: 'Hidroeléctrica Mallarauco',      subtitle: 'Hidroeléctrica Mallarauco • Melipilla, Santiago, Chile',      lat: -33.6856, lon: -71.2147, tz: 'America/Santiago' },
+            { id: 'ancoa',          name: 'Linares',               banner: 'Hidroeléctrica Ancoa',          subtitle: 'Hidroeléctrica Ancoa • Linares, Chile',                       lat: -35.8467, lon: -71.5931, tz: 'America/Santiago' },
+            { id: 'rio-colorado',   name: 'Talca',                 banner: 'Hidroeléctrica Río Colorado',    subtitle: 'Hidroeléctrica Río Colorado • Talca, Chile',                  lat: -35.4264, lon: -71.6554, tz: 'America/Santiago' }
+        ];
+        const STORAGE_KEY = 'trueno_active_location_v4';
+        const FIRE_MAX_RADIUS_KM = 100;
+        const AUTO_REFRESH_SECONDS = 10 * 60;
+
+        let activeLocation = loadSavedLocation();
+        let countdown = AUTO_REFRESH_SECONDS;
+        let weatherChart = null;
+        let simStep = 0;
+        let activeFires = [];
+
+        const WMO_INFO = {
+            0:  { icon: '☀️', label: 'Despejado' },
+            1:  { icon: '🌤️', label: 'May. despejado' },
+            2:  { icon: '⛅', label: 'Parc. nublado' },
+            3:  { icon: '☁️', label: 'Nublado' },
+            45: { icon: '🌫️', label: 'Niebla' },
+            48: { icon: '🌫️', label: 'Niebla escarcha' },
+            51: { icon: '🌦️', label: 'Llovizna ligera' },
+            53: { icon: '🌦️', label: 'Llovizna mod.' },
+            55: { icon: '🌧️', label: 'Llovizna intensa' },
+            61: { icon: '🌧️', label: 'Lluvia ligera' },
+            63: { icon: '🌧️', label: 'Lluvia moderada' },
+            65: { icon: '🌧️', label: 'Lluvia fuerte' },
+            71: { icon: '🌨️', label: 'Nieve ligera' },
+            73: { icon: '🌨️', label: 'Nieve moderada' },
+            75: { icon: '❄️', label: 'Nieve fuerte' },
+            80: { icon: '🌦️', label: 'Chubascos lig.' },
+            81: { icon: '🌧️', label: 'Chubascos mod.' },
+            82: { icon: '⛈️', label: 'Chubascos fuertes' },
+            95: { icon: '⛈️', label: 'Tormenta eléct.' },
+            96: { icon: '⛈️', label: 'Tormenta/granizo' },
+            99: { icon: '⛈️', label: 'Tormenta fuerte' }
+        };
+
+        function loadSavedLocation() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Number.isFinite(Number(parsed.lat)) && Number.isFinite(Number(parsed.lon))) {
+                        return { ...PRESET_LOCATIONS[0], ...parsed, lat: Number(parsed.lat), lon: Number(parsed.lon) };
+                    }
+                }
+            } catch (_) {}
+            return { ...PRESET_LOCATIONS[0] };
+        }
+
+        function setActiveLocation(loc, refresh = true) {
+            activeLocation = { ...loc, tz: loc.tz || 'America/Santiago' };
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(activeLocation)); } catch (_) {}
+            syncLocationHeader();
+            toggleLocationMenu(false);
+            if (refresh) {
+                countdown = AUTO_REFRESH_SECONDS;
+                fetchWeatherData(true);
+            }
+        }
+
+        function syncLocationHeader() {
+            document.title = `Monitor Climático y UV — ${activeLocation.name}`;
+            document.getElementById('header-title').textContent = `Monitor Climático y UV — ${activeLocation.name}`;
+            document.getElementById('header-subtitle').textContent =
+                `${activeLocation.subtitle} (${activeLocation.lat.toFixed(4)}, ${activeLocation.lon.toFixed(4)})`;
+            document.getElementById('site-banner-label').textContent = activeLocation.banner || activeLocation.name;
+        }
+
+        function toggleLocationMenu(forceState) {
+            const menu = document.getElementById('location-menu');
+            const show = typeof forceState === 'boolean' ? forceState : menu.classList.contains('hidden');
+            menu.classList.toggle('hidden', !show);
+        }
+
+        function renderPresetButtons() {
+            const wrap = document.getElementById('preset-locations');
+            wrap.innerHTML = '';
+            PRESET_LOCATIONS.forEach(loc => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'text-left px-2.5 py-1.5 rounded-xl bg-slate-900/85 hover:bg-sky-900/70 border border-cyan-800/70 text-xs font-bold text-white cursor-pointer truncate';
+                btn.textContent = loc.banner;
+                btn.addEventListener('click', () => setActiveLocation(loc));
+                wrap.appendChild(btn);
+            });
+        }
+
+        function useCurrentGPSLocation() {
+            const out = document.getElementById('location-search-results');
+            if (!navigator.geolocation) {
+                out.innerHTML = '<div class="text-amber-300">Este navegador no soporta GPS.</div>';
+                return;
+            }
+            out.innerHTML = '<div class="text-cyan-300">Obteniendo ubicación GPS...</div>';
+            navigator.geolocation.getCurrentPosition(
+                pos => {
+                    setActiveLocation({
+                        id: 'gps',
+                        name: 'Ubicación actual',
+                        banner: 'Ubicación actual',
+                        subtitle: 'GPS del dispositivo',
+                        lat: pos.coords.latitude,
+                        lon: pos.coords.longitude,
+                        tz: 'America/Santiago'
+                    });
+                },
+                () => {
+                    out.innerHTML = '<div class="text-amber-300">No se pudo obtener GPS (revisa permisos o HTTPS).</div>';
+                },
+                { enableHighAccuracy: true, timeout: 8000 }
+            );
+        }
+
+        async function searchLocations() {
+            const q = document.getElementById('location-search-input').value.trim();
+            const out = document.getElementById('location-search-results');
+            if (!q) return;
+            out.innerHTML = '<div class="text-cyan-300">Buscando...</div>';
+            try {
+                const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=es&format=json`);
+                const json = await res.json();
+                const list = json.results || [];
+                if (!list.length) {
+                    out.innerHTML = '<div class="text-slate-400">Sin resultados.</div>';
+                    return;
+                }
+                out.innerHTML = '';
+                list.forEach(item => {
+                    const loc = {
+                        id: `geo-${item.id}`,
+                        name: item.name,
+                        banner: item.name,
+                        subtitle: [item.admin1, item.country].filter(Boolean).join(', '),
+                        lat: item.latitude,
+                        lon: item.longitude,
+                        tz: item.timezone || 'America/Santiago'
+                    };
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'w-full text-left px-2.5 py-1.5 rounded-lg bg-slate-900/80 hover:bg-sky-900/60 border border-cyan-900/60 text-white cursor-pointer';
+                    btn.innerHTML = `${loc.name} <span class="text-slate-400">(${loc.subtitle})</span>`;
+                    btn.addEventListener('click', () => setActiveLocation(loc));
+                    out.appendChild(btn);
+                });
+            } catch (_) {
+                out.innerHTML = '<div class="text-rose-300">Error al buscar ubicación.</div>';
+            }
+        }
+
+        function distanceKm(lat1, lon1, lat2, lon2) {
+            const R = 6371, toRad = d => (d * Math.PI) / 180;
+            const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+            const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+            return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function getFireTier(distKm) {
+            if (distKm <= 10)  return { label: 'ROJO • ≤ 10 km',    cls: 'border-red-500 bg-red-950/75',          badge: 'bg-red-500 text-white' };
+            if (distKm <= 20)  return { label: 'NARANJO • ≤ 20 km', cls: 'border-orange-500 bg-orange-950/75',   badge: 'bg-orange-500 text-slate-950' };
+            if (distKm <= 50)  return { label: 'AMARILLO • ≤ 50 km',cls: 'border-amber-400 bg-amber-950/75',     badge: 'bg-amber-400 text-slate-950' };
+            if (distKm <= 100) return { label: 'VERDE • ≤ 100 km',  cls: 'border-emerald-400 bg-emerald-950/75', badge: 'bg-emerald-400 text-slate-950' };
+            return null;
+        }
+
+        async function fetchApproximateFires() {
+            const sources = [
+                {
+                    name: 'NASA EONET',
+                    url: 'https://eonet.gsfc.nasa.gov/api/v3/events?category=wildfires&status=open&days=3',
+                    parse: json => (json.events || []).flatMap(ev => {
+                        const g = (ev.geometry || []).slice(-1)[0];
+                        const coords = g?.coordinates;
+                        if (!Array.isArray(coords) || coords.length < 2) return [];
+                        return [{ lat: Number(coords[1]), lon: Number(coords[0]), source: `NASA EONET (${ev.title || 'Foco aprox.'})` }];
+                    })
+                },
+                {
+                    name: 'Kanari',
+                    url: 'https://kanari.io/api/events?hours=24',
+                    parse: json => (Array.isArray(json) ? json : (json.events || [])).map(ev => ({
+                        lat: Number(ev.lat ?? ev.latitude),
+                        lon: Number(ev.lon ?? ev.lng ?? ev.longitude),
+                        source: 'Kanari (aprox.)'
+                    })).filter(f => Number.isFinite(f.lat) && Number.isFinite(f.lon))
+                }
+            ];
+
+            for (const src of sources) {
+                try {
+                    const res = await fetch(src.url);
+                    if (!res.ok) continue;
+                    const fires = src.parse(await res.json());
+                    if (Array.isArray(fires) && fires.length) return fires;
+                } catch (_) {}
+            }
+            return [];
+        }
+
+        function renderFireAlertPanel(fires = activeFires) {
+            const list = Array.isArray(fires) ? fires : [];
+            const chartBox = document.getElementById('chart-card');
+            const panel = document.getElementById('fire-alert-panel');
+
+            const nearby = list
+                .map(f => ({ ...f, distKm: distanceKm(activeLocation.lat, activeLocation.lon, Number(f.lat), Number(f.lon)) }))
+                .filter(f => Number.isFinite(f.distKm) && f.distKm <= FIRE_MAX_RADIUS_KM)
+                .sort((a, b) => a.distKm - b.distKm);
+
+            if (!nearby.length) {
+                panel.classList.add('hidden');
+                chartBox.classList.remove('hidden');
+                return;
+            }
+
+            const nearest = nearby[0];
+            const tier = getFireTier(nearest.distKm);
+            chartBox.classList.add('hidden');
+            panel.className = `card-surface border-2 ${tier.cls} rounded-xl p-2.5 shadow-md h-[165px] sm:h-[180px] shrink-0 flex flex-col justify-between transition-all`;
+
+            const badge = document.getElementById('fire-alert-badge');
+            badge.textContent = tier.label;
+            badge.className = `text-xs font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full ${tier.badge}`;
+
+            document.getElementById('fire-alert-count').textContent = `${nearby.length} foco(s) en 100 km`;
+            document.getElementById('fire-alert-title').textContent =
+                `Posible incendio a ${nearest.distKm.toFixed(1)} km de ${activeLocation.name}`;
+            document.getElementById('fire-alert-detail').innerHTML =
+                `<span>Fuente: ${nearest.source || 'Referencia aprox.'} (no datos oficiales)</span>` +
+                `<span>Coord: ${Number(nearest.lat).toFixed(3)}, ${Number(nearest.lon).toFixed(3)}</span>`;
+        }
+
+        function offsetLatByKm(lat, km) {
+            return lat + (km / 111.32);
+        }
+
+        function cycleFireSimulation() {
+            const offsets = [8, 18, 42, 85];
+            const dist = offsets[simStep % offsets.length];
+            simStep++;
+            activeFires = [{
+                lat: offsetLatByKm(activeLocation.lat, dist),
+                lon: activeLocation.lon,
+                source: `Simulación (${dist} km)`
+            }];
+            renderFireAlertPanel(activeFires);
+        }
+
+        function clearFireSimulation() {
+            simStep = 0;
+            activeFires = [];
+            renderFireAlertPanel([]);
+        }
+
+        function getUVInfo(uvVal) {
+            const uv = Math.max(0, Number(uvVal) || 0);
+            if (uv < 3) {
+                return { level: 'Bajo', colorKey: 'green', dotClass: 'bg-emerald-500', badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/60', textClass: 'text-emerald-400', cardBorder: 'border-emerald-500/70', description: 'Radiación UV baja. Riesgo mínimo en labores al aire libre.', answer: 'NO ES NECESARIO', subtitle: 'Sin bloqueador obligatorio; criterio preventivo en faena', baseTips: ['No requiere bloqueador obligatorio en este tramo.', 'FPS 30–50+ si hay sudoración o exposición prolongada.'], epp: { shirt: ['Manga larga', 'Si hay sol directo'], hat: ['Cubrenuca', 'Gorro ala ancha'], glasses: ['Lentes UV400', 'Opcional en sol'], shade: ['Techumbre', 'Sombra si molesta'] } };
+            } else if (uv < 6) {
+                return { level: 'Mod.', colorKey: 'yellow', dotClass: 'bg-yellow-400', badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-400/60', textClass: 'text-amber-300', cardBorder: 'border-amber-500/70', description: 'Radiación UV moderada. Protección preventiva recomendada en terreno.', answer: 'SÍ (FPS 30–50+)', subtitle: 'Bloqueador FPS 30–50+ y barrera física activa', baseTips: ['FPS 30–50+ antes de salir a terreno.', 'Reaplicar cada 2 h o tras sudar.'], epp: { shirt: ['Manga larga', 'Polera / camisa UPF'], hat: ['Cubrenuca', 'Gorro ala ancha'], glasses: ['Lentes UV400', 'Filtro solar ocular'], shade: ['Techumbre', 'Sombra o sombrilla'] } };
+            } else if (uv < 8) {
+                return { level: 'Alto', colorKey: 'orange', dotClass: 'bg-orange-500', badgeClass: 'bg-orange-500/20 text-orange-300 border-orange-400/70', textClass: 'text-amber-400', cardBorder: 'border-orange-500/80', description: 'Radiación UV alta. Riesgo de quemaduras solares en menos de 30 minutos sin protección.', answer: 'SÍ (OBLIGATORIO)', subtitle: 'FPS 30–50+ y resguardo en horas peak', baseTips: ['FPS 30–50+ obligatorio antes de salir.', 'Reaplicar cada 2 h o tras sudar.'], epp: { shirt: ['Manga larga', 'Tejido UPF cerrado'], hat: ['Cubrenuca', 'Gorro ala ancha'], glasses: ['Lentes UV400', 'Filtro solar ocular'], shade: ['Techumbre', 'Sombra obligatoria'] } };
+            } else if (uv < 11) {
+                return { level: 'M. Alto', colorKey: 'red', dotClass: 'bg-red-500', badgeClass: 'bg-red-500/25 text-red-200 border-red-400/75', textClass: 'text-red-400', cardBorder: 'border-red-500/85', description: 'Radiación UV muy alta. Daño cutáneo rápido sin protección.', answer: 'SÍ (OBLIGATORIO)', subtitle: 'FPS 50+ estricto y evitar sol directo', baseTips: ['FPS 50+ obligatorio antes de salir.', 'Reaplicar cada 2 h o tras sudar.'], epp: { shirt: ['Manga larga', 'Cobertura total UPF'], hat: ['Cubrenuca', 'Casco / ala ancha'], glasses: ['Lentes UV400', 'Protección lateral'], shade: ['Techumbre', 'Sombrilla o sombra'] } };
+            }
+            return { level: 'Extremo', colorKey: 'purple', dotClass: 'bg-purple-500', badgeClass: 'bg-purple-500/30 text-purple-100 border-purple-400/85', textClass: 'text-purple-300', cardBorder: 'border-purple-400/90', description: 'Radiación UV extrema. Máxima alerta para trabajos en exterior.', answer: 'MÁXIMA ALERTA', subtitle: 'FPS 50+ y permanencia bajo sombra', baseTips: ['FPS 50+ antes de salir a terreno.', 'Reaplicar cada 1.5–2 h o tras sudar.'], epp: { shirt: ['Manga larga', 'Máxima cobertura UPF'], hat: ['Cubrenuca', 'Ala ancha / casco'], glasses: ['Lentes UV400', 'Filtro extremo'], shade: ['Techumbre', 'Refugio a la sombra'] } };
+        }
+
+        function toggleFullscreen() {
+            const doc = document, docEl = document.documentElement;
+            if (!doc.fullscreenElement && !doc.webkitFullscreenElement) {
+                if (docEl.requestFullscreen) docEl.requestFullscreen().catch(() => {});
+                else if (docEl.webkitRequestFullscreen) docEl.webkitRequestFullscreen();
+            } else {
+                if (doc.exitFullscreen) doc.exitFullscreen().catch(() => {});
+                else if (doc.webkitExitFullscreen) doc.webkitExitFullscreen();
+            }
+        }
+
+        function updateFullscreenUI() {
+            const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+            document.getElementById('fs-icon-expand').classList.toggle('hidden', isFs);
+            document.getElementById('fs-icon-compress').classList.toggle('hidden', !isFs);
+            document.getElementById('fs-text').textContent = isFs ? 'Salir' : 'Pantalla completa';
+        }
+
+        document.addEventListener('fullscreenchange', updateFullscreenUI);
+        document.addEventListener('webkitfullscreenchange', updateFullscreenUI);
+
+        function updateClock() {
+            const now = new Date();
+            const tz = activeLocation.tz || 'America/Santiago';
+            try {
+                document.getElementById('live-clock').textContent = new Intl.DateTimeFormat('es-CL', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now);
+                document.getElementById('live-date').textContent = new Intl.DateTimeFormat('es-CL', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(now);
+            } catch (_) {
+                document.getElementById('live-clock').textContent = now.toLocaleTimeString('es-CL');
+                document.getElementById('live-date').textContent = now.toLocaleDateString('es-CL');
+            }
+        }
+
+        function updateCountdown() {
+            if (countdown <= 0) {
+                fetchWeatherData(false);
+                countdown = AUTO_REFRESH_SECONDS;
+            } else {
+                countdown--;
+            }
+            const mins = String(Math.floor(countdown / 60)).padStart(2, '0');
+            const secs = String(countdown % 60).padStart(2, '0');
+            const el = document.getElementById('countdown-timer');
+            if (el) el.textContent = `${mins}:${secs}`;
+        }
+
+        function updateTrafficLight(colorKey) {
+            const lights = {
+                green:  { el: document.getElementById('light-green'),  active: 'bg-emerald-500 border-emerald-200 text-slate-950 uv-glow-green scale-[1.03]', idle: 'bg-emerald-950/75 border-emerald-700/50 text-emerald-200/75' },
+                yellow: { el: document.getElementById('light-yellow'), active: 'bg-amber-400 border-amber-100 text-slate-950 uv-glow-yellow scale-[1.03]', idle: 'bg-amber-950/75 border-amber-700/50 text-amber-200/75' },
+                orange: { el: document.getElementById('light-orange'), active: 'bg-orange-500 border-orange-200 text-slate-950 uv-glow-orange scale-[1.03]', idle: 'bg-orange-950/75 border-orange-700/50 text-orange-200/75' },
+                red:    { el: document.getElementById('light-red'),    active: 'bg-red-500 border-red-200 text-white uv-glow-red scale-[1.03]', idle: 'bg-red-950/75 border-red-700/50 text-red-200/75' },
+                purple: { el: document.getElementById('light-purple'), active: 'bg-purple-500 border-purple-200 text-white uv-glow-purple scale-[1.03]', idle: 'bg-indigo-950/75 border-indigo-700/50 text-indigo-200/75' }
+            };
+            Object.keys(lights).forEach(key => {
+                const { el, active, idle } = lights[key];
+                el.className = 'flex-1 min-h-[34px] rounded-2xl border flex items-center justify-center text-xs sm:text-sm font-black transition-all duration-500 ' + (key === colorKey ? active : idle);
+            });
+        }
+
+        function updateRainStrip(currentPrecip, next24Times, next24Precip, dailyTodaySum, dailyTodayProb, dailyTomorrowSum, dailyTomorrowProb) {
+            const strip = document.getElementById('rain-quick-strip');
+            const quickIcon = document.getElementById('quick-rain-icon');
+            const quickStatus = document.getElementById('quick-rain-status');
+            const inlineBadge = document.getElementById('rain-alert-inline');
+
+            let peakMM = 0, peakTime = '';
+            next24Times.forEach((t, i) => {
+                const mm = Number(next24Precip[i] ?? 0);
+                if (mm >= 2.0 && mm > peakMM) { peakMM = mm; peakTime = t.slice(11, 16); }
+            });
+
+            if (currentPrecip > 0) {
+                quickIcon.textContent = '🌧️';
+                quickStatus.textContent = `LLOVIENDO AHORA • ${currentPrecip.toFixed(1)} mm/h en ${activeLocation.name}`;
+                quickStatus.className = 'font-extrabold text-sky-300 truncate';
+                strip.className = 'shrink-0 bg-sky-950/85 backdrop-blur-sm border-b border-sky-500/60 px-2.5 sm:px-3.5 py-1 flex flex-wrap items-center justify-between gap-2 text-xs';
+            } else {
+                quickIcon.textContent = '🌤️';
+                quickStatus.textContent = 'Sin lluvia en este momento • 0.0 mm/h';
+                quickStatus.className = 'font-semibold text-slate-200 truncate';
+                strip.className = 'shrink-0 bg-[#071925]/88 backdrop-blur-sm border-b border-cyan-900/75 px-2.5 sm:px-3.5 py-1 flex flex-wrap items-center justify-between gap-2 text-xs';
+            }
+
+            if (peakMM >= 2.0) {
+                inlineBadge.classList.remove('hidden');
+                inlineBadge.textContent = `⚠️ ALERTA: ${peakMM.toFixed(1)} mm a las ${peakTime} hrs`;
+                inlineBadge.className = peakMM >= 4.0 ? 'text-[10px] font-black px-2 py-0.5 rounded-full bg-red-500/25 text-red-200 border border-red-400/60 shrink-0' : 'text-[10px] font-black px-2 py-0.5 rounded-full bg-orange-500/25 text-orange-200 border border-orange-400/60 shrink-0';
+            } else if (dailyTomorrowSum >= 15) {
+                inlineBadge.classList.remove('hidden');
+                inlineBadge.textContent = `🌧️ Mañana: ${dailyTomorrowSum.toFixed(1)} mm acumulados`;
+                inlineBadge.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/50 shrink-0';
+            } else {
+                inlineBadge.classList.add('hidden');
+            }
+
+            document.getElementById('quick-rain-today').textContent = `${dailyTodaySum.toFixed(1)} mm`;
+            document.getElementById('quick-prob-today').textContent = `${dailyTodayProb}%`;
+            document.getElementById('quick-rain-tomorrow').textContent = `${dailyTomorrowSum.toFixed(1)} mm`;
+            document.getElementById('quick-prob-tomorrow').textContent = `${dailyTomorrowProb}%`;
+
+            document.getElementById('card-rain-metric').className = currentPrecip > 0
+                ? 'bg-sky-950/70 backdrop-blur-md border border-sky-500/70 rounded-xl p-2.5 shadow-md flex-1 flex flex-col justify-between min-h-0 transition-colors'
+                : 'card-surface border border-cyan-900/75 rounded-xl p-2.5 shadow-md flex-1 flex flex-col justify-between min-h-0 transition-colors';
+        }
+
+        function renderDashboard(data, isFallback = false) {
+            const current = data.current, hourly = data.hourly, daily = data.daily;
+            const uvVal = Number(current.uv_index ?? 0);
+            const uvInfo = getUVInfo(uvVal);
+            const tz = activeLocation.tz || 'America/Santiago';
+            const currentHourNum = parseInt(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hour12: false }).format(new Date()), 10);
+            const isNight = (currentHourNum >= 21 || currentHourNum < 6) && uvVal === 0;
+
+            updateTrafficLight(uvInfo.colorKey);
+            document.getElementById('current-uv-big').textContent = uvVal.toFixed(1);
+            const uvBadge = document.getElementById('uv-badge');
+            uvBadge.textContent = `Nivel ${uvInfo.level}`;
+            uvBadge.className = `px-4 py-1.5 rounded-full text-xs sm:text-sm font-black uppercase tracking-wider border shrink-0 ${uvInfo.badgeClass}`;
+            document.getElementById('uv-description').textContent = isNight ? `Horario nocturno en ${activeLocation.name}. Sin radiación solar.` : uvInfo.description;
+
+            document.getElementById('uv-main-card').className = `xl:col-span-7 bg-[#0c2231]/86 backdrop-blur-md border-2 ${uvInfo.cardBorder} rounded-2xl p-4 sm:p-5 shadow-2xl flex flex-col justify-between min-h-0 transition-all`;
+            document.getElementById('sunscreen-card').className = `xl:col-span-5 bg-[#0c2231]/86 backdrop-blur-md border-2 ${uvInfo.cardBorder} rounded-2xl p-3.5 sm:p-4 shadow-2xl flex flex-col justify-between min-h-0 transition-all`;
+
+            const answerEl = document.getElementById('sunscreen-answer');
+            answerEl.textContent = isNight ? 'NO ES NECESARIO' : uvInfo.answer;
+            answerEl.className = `text-2xl sm:text-3xl font-black tracking-tight leading-none ${uvInfo.textClass}`;
+            document.getElementById('sunscreen-subtitle').textContent = isNight ? 'Horario nocturno (UV 0); sin exposición solar' : uvInfo.subtitle;
+
+            const baseTips = isNight ? ['Sin radiación UV nocturna.', 'Preparar FPS 30–50+ para la jornada diurna.'] : uvInfo.baseTips;
+            const epp = isNight ? { shirt: ['Manga larga', 'Abrigo / cortaviento'], hat: ['Cubrenuca', 'Faena nocturna'], glasses: ['Seguridad', 'Visión clara'], shade: ['Iluminación', 'Área segura'] } : uvInfo.epp;
+
+            document.getElementById('sunscreen-base-tips').innerHTML = baseTips.map(t => `<li>${t}</li>`).join('');
+            document.getElementById('epp-shirt-title').textContent = epp.shirt[0]; document.getElementById('epp-shirt-sub').textContent = epp.shirt[1];
+            document.getElementById('epp-hat-title').textContent = epp.hat[0];     document.getElementById('epp-hat-sub').textContent = epp.hat[1];
+            document.getElementById('epp-glasses-title').textContent = epp.glasses[0]; document.getElementById('epp-glasses-sub').textContent = epp.glasses[1];
+            document.getElementById('epp-shade-title').textContent = epp.shade[0]; document.getElementById('epp-shade-sub').textContent = epp.shade[1];
+
+            const temp = Math.round(current.temperature_2m), humidity = Math.round(current.relative_humidity_2m), wind = Math.round(current.wind_speed_10m);
+            const currentPrecip = Number(current.precipitation ?? current.rain ?? 0);
+            const tMaxToday = daily?.temperature_2m_max?.[0] !== undefined ? Math.round(daily.temperature_2m_max[0]) : '--';
+            const tMinToday = daily?.temperature_2m_min?.[0] !== undefined ? Math.round(daily.temperature_2m_min[0]) : '--';
+            const uvMaxToday = daily?.uv_index_max?.[0] !== undefined ? Number(daily.uv_index_max[0]).toFixed(1) : '--';
+            const rainTodaySum = Number(daily?.precipitation_sum?.[0] ?? 0), rainTodayProb = Math.round(daily?.precipitation_probability_max?.[0] ?? 0);
+            const rainTomorrowSum = Number(daily?.precipitation_sum?.[1] ?? 0), rainTomorrowProb = Math.round(daily?.precipitation_probability_max?.[1] ?? 0);
+            const wmoNow = WMO_INFO[current.weather_code] || { icon: '🌤️', label: 'Variable' };
+
+            document.getElementById('metric-temp').textContent = temp;
+            document.getElementById('metric-temp-minmax').textContent = `${tMaxToday}°/${tMinToday}°`;
+            document.getElementById('metric-condition').textContent = `${wmoNow.icon} ${wmoNow.label}`;
+            document.getElementById('metric-humidity').textContent = humidity;
+            document.getElementById('humidity-bar').style.width = `${Math.min(100, Math.max(0, humidity))}%`;
+            document.getElementById('humidity-status').textContent = humidity > 75 ? 'Humedad alta' : humidity < 35 ? 'Ambiente seco' : 'Humedad confortable';
+            document.getElementById('metric-rain-now').textContent = currentPrecip.toFixed(1);
+            document.getElementById('metric-rain-today').textContent = `${rainTodaySum.toFixed(1)} mm (${rainTodayProb}%)`;
+            document.getElementById('metric-rain-tomorrow').textContent = `${rainTomorrowSum.toFixed(1)} mm (${rainTomorrowProb}%)`;
+            document.getElementById('metric-wind').textContent = wind;
+            document.getElementById('wind-status').textContent = wind < 10 ? 'Calmo' : wind < 25 ? 'Brisa moderada' : 'Viento fuerte';
+            document.getElementById('metric-uv-max-small').textContent = `UV:${uvMaxToday}`;
+
+            const nowISO = current.time.slice(0, 13);
+            let startIdx = hourly.time.findIndex(t => t.startsWith(nowISO));
+            if (startIdx === -1) startIdx = 0;
+            const sliceEnd = Math.min(startIdx + 24, hourly.time.length);
+            const next24Times = hourly.time.slice(startIdx, sliceEnd);
+            const next24Temps = hourly.temperature_2m.slice(startIdx, sliceEnd);
+            const next24UV = hourly.uv_index.slice(startIdx, sliceEnd);
+            const next24Precip = hourly.precipitation ? hourly.precipitation.slice(startIdx, sliceEnd) : new Array(next24Times.length).fill(0);
+            const next24RainProb = hourly.precipitation_probability ? hourly.precipitation_probability.slice(startIdx, sliceEnd) : new Array(next24Times.length).fill(0);
+            const next24Codes = hourly.weather_code ? hourly.weather_code.slice(startIdx, sliceEnd) : [];
+
+            updateRainStrip(currentPrecip, next24Times, next24Precip, rainTodaySum, rainTodayProb, rainTomorrowSum, rainTomorrowProb);
+
+            const hourlyContainer = document.getElementById('hourly-container');
+            hourlyContainer.innerHTML = '';
+            for (let idx = 0; idx < Math.min(6, next24Times.length); idx++) {
+                const hhmm = next24Times[idx].slice(11, 16), hTemp = Math.round(next24Temps[idx]), hUV = Number(next24UV[idx] ?? 0);
+                const hRainMM = Number(next24Precip[idx] ?? 0), hRainProb = Math.round(next24RainProb[idx] ?? 0);
+                const hWmo = WMO_INFO[next24Codes[idx] ?? 0] || { icon: '🌤️' }, hInfo = getUVInfo(hUV);
+                const isNow = idx === 0, isCriticalRain = hRainMM >= 4.0, isHeavyRain = hRainMM >= 2.0;
+                let cardStyle = 'bg-[#071620]/78 border-cyan-900/75';
+                if (isCriticalRain) cardStyle = 'bg-red-950/60 border-red-500/80 rain-critical-glow';
+                else if (isHeavyRain) cardStyle = 'bg-blue-950/65 border-blue-400/80 rain-alert-glow';
+                else if (isNow) cardStyle = 'bg-sky-950/68 border-sky-500/70';
+                const card = document.createElement('div');
+                card.className = `rounded-xl border px-2.5 py-2 flex-1 min-h-0 flex flex-col justify-between transition-all ${cardStyle}`;
+                card.innerHTML = `<div class="grid grid-cols-3 items-center gap-1"><span class="text-xs font-black uppercase tracking-wide ${isNow ? 'text-sky-300' : isCriticalRain ? 'text-red-300' : isHeavyRain ? 'text-blue-300' : 'text-slate-200'}">${isNow ? 'AHORA' : hhmm}</span><span class="text-3xl sm:text-4xl leading-none text-center select-none">${hWmo.icon}</span><span class="text-right text-2xl font-black text-white tabular-nums leading-none">${hTemp}°</span></div><div class="flex items-center justify-between text-[10px] pt-1 border-t border-cyan-900/60"><span class="inline-flex items-center gap-1 font-bold text-slate-200"><span class="w-1.5 h-1.5 rounded-full ${hInfo.dotClass}"></span>UV ${hUV.toFixed(1)}</span><span class="font-bold tabular-nums ${isCriticalRain ? 'text-red-300' : isHeavyRain ? 'text-blue-300' : hRainMM > 0 ? 'text-sky-300' : 'text-slate-400'}">🌧️ ${hRainMM.toFixed(1)} mm • ${hRainProb}%</span></div>`;
+                hourlyContainer.appendChild(card);
+            }
+
+            if (typeof Chart !== 'undefined') {
+                renderChart(next24Times.map(t => t.slice(11, 16)), next24Temps, next24UV, next24Precip);
+            }
+
+            const statusDot = document.getElementById('status-dot'), statusText = document.getElementById('status-text');
+            statusDot.className = isFallback ? 'w-2 h-2 rounded-full bg-amber-500' : 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+            statusText.textContent = isFallback ? 'Modo respaldo (sin conexión)' : 'Conectado en vivo • Open-Meteo API';
+
+            const luEl = document.getElementById('last-updated');
+            if (luEl) luEl.textContent = new Intl.DateTimeFormat('es-CL', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+        }
+
+        function renderChart(labels, temps, uvs, precips) {
+            const ctx = document.getElementById('weatherChart').getContext('2d');
+            if (weatherChart) weatherChart.destroy();
+            const maxPrecip = Math.max(4, ...precips.map(v => Number(v) || 0));
+            weatherChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [
+                        { type: 'bar', label: 'Lluvia (mm)', data: precips, backgroundColor: precips.map(v => v >= 2.0 ? 'rgba(56, 189, 248, 0.85)' : 'rgba(56, 189, 248, 0.35)'), borderColor: precips.map(v => v >= 2.0 ? '#38bdf8' : 'rgba(56, 189, 248, 0.6)'), borderWidth: 1, borderRadius: 4, yAxisID: 'yRain', order: 3 },
+                        { type: 'line', label: 'Temperatura (°C)', data: temps, borderColor: '#fbbf24', backgroundColor: 'rgba(251, 191, 36, 0.08)', borderWidth: 2.3, tension: 0.4, fill: false, pointRadius: 2, yAxisID: 'yTemp', order: 1 },
+                        { type: 'line', label: 'Índice UV', data: uvs, borderColor: '#c084fc', backgroundColor: 'rgba(192, 132, 252, 0.14)', borderWidth: 2, borderDash: [4, 4], tension: 0.35, fill: true, pointRadius: 1.8, yAxisID: 'yUV', order: 2 }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+                    plugins: { legend: { display: false }, tooltip: { backgroundColor: 'rgba(7, 22, 32, 0.96)', titleColor: '#f8fafc', bodyColor: '#e2e8f0', borderColor: '#164e63', borderWidth: 1, padding: 8, cornerRadius: 8 } },
+                    scales: {
+                        x: { grid: { color: 'rgba(22, 78, 99, 0.32)' }, ticks: { color: '#94a3b8', maxRotation: 0, autoSkip: true, maxTicksLimit: 10, font: { size: 9 } } },
+                        yTemp: { type: 'linear', position: 'left', grid: { color: 'rgba(22, 78, 99, 0.32)' }, ticks: { color: '#fbbf24', callback: v => `${v}°`, font: { size: 9 } } },
+                        yUV: { type: 'linear', position: 'right', min: 0, suggestedMax: 12, grid: { drawOnChartArea: false }, ticks: { color: '#c084fc', font: { size: 9 } } },
+                        yRain: { type: 'linear', position: 'right', min: 0, suggestedMax: maxPrecip + 1, display: false }
+                    }
+                }
+            });
+        }
+
+        function getFallbackData() {
+            const now = new Date(), pad = n => String(n).padStart(2, '0');
+            const times = [], temps = [], hums = [], uvs = [], precips = [], probs = [], codes = [];
+            for (let i = 0; i < 24; i++) {
+                const d = new Date(now.getTime() + i * 3600000);
+                times.push(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`);
+                const h = d.getHours();
+                temps.push(Math.round(14 + 8 * Math.sin(((h - 8) / 24) * 2 * Math.PI)));
+                hums.push(Math.round(62 - 15 * Math.sin(((h - 8) / 24) * 2 * Math.PI)));
+                uvs.push((h >= 7 && h <= 20) ? Math.max(0, Math.round(9 * Math.sin(((h - 7) / 13) * Math.PI) * 10) / 10) : 0);
+                precips.push(0); probs.push(10); codes.push(1);
+            }
+            return {
+                current: { time: times[0], temperature_2m: temps[0], relative_humidity_2m: hums[0], precipitation: 0, rain: 0, wind_speed_10m: 12, weather_code: 1, uv_index: uvs[0] },
+                hourly: { time: times, temperature_2m: temps, relative_humidity_2m: hums, precipitation: precips, precipitation_probability: probs, uv_index: uvs, weather_code: codes },
+                daily: { temperature_2m_max: [23, 21, 19], temperature_2m_min: [9, 10, 8], precipitation_sum: [0, 0, 2.4], precipitation_probability_max: [10, 15, 45], uv_index_max: [9.5, 9.0, 7.2] }
+            };
+        }
+
+        async function fetchWeatherData(manual = false) {
+            const icon = document.getElementById('refresh-icon');
+            if (icon) icon.classList.add('animate-spin');
+            if (manual) countdown = AUTO_REFRESH_SECONDS;
+            const tz = encodeURIComponent(activeLocation.tz || 'America/Santiago');
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${activeLocation.lat}&longitude=${activeLocation.lon}&current=temperature_2m,relative_humidity_2m,precipitation,rain,weather_code,wind_speed_10m,uv_index&hourly=temperature_2m,relative_humidity_2m,precipitation,precipitation_probability,uv_index,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,uv_index_max&timezone=${tz}&forecast_days=3`;
+            try {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                renderDashboard(await response.json(), false);
+            } catch (error) {
+                console.warn('No se pudo obtener datos en vivo de Open-Meteo:', error);
+                renderDashboard(getFallbackData(), true);
+            } finally {
+                try {
+                    const liveFires = await fetchApproximateFires();
+                    if (liveFires.length) {
+                        activeFires = liveFires;
+                    }
+                } catch (_) {}
+                renderFireAlertPanel(activeFires);
+                setTimeout(() => { if (icon) icon.classList.remove('animate-spin'); }, 500);
+            }
+        }
+
+        function initApp() {
+            try { renderPresetButtons(); } catch (e) { console.error(e); }
+            try { syncLocationHeader(); } catch (e) { console.error(e); }
+            try { updateClock(); } catch (e) { console.error(e); }
+            setInterval(updateClock, 1000);
+            setInterval(updateCountdown, 1000);
+            fetchWeatherData(false);
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initApp);
+        } else {
+            initApp();
+        }
+    </script>
+</body>
+</html>
